@@ -1,0 +1,77 @@
+import { useState } from "react";
+import { login, register } from "./api.js";
+
+export default function Login({ onLogin, notice }) {
+  const [creating, setCreating] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (creating) await register(email, password);
+      await login(email, password);
+      await onLogin();
+    } catch (problem) {
+      setError(problem.message);
+      setBusy(false);
+    }
+  }
+
+  const message = error || notice;
+
+  return (
+    <div className="login">
+      <section className="demo" aria-label="How access works">
+        <strong className="brand">Knowledge Assistant</strong>
+        <h2>Same question. The answer depends on who's asking.</h2>
+        <p className="demo-question">When are staff salaries paid?</p>
+        <div className="demo-answers">
+          <div className="demo-card" data-role="student">
+            <h3>Student</h3>
+            <p>I don't know. I couldn't find this in the documents you can access.</p>
+          </div>
+          <div className="demo-card" data-role="staff">
+            <h3>Staff</h3>
+            <p>On the last working day of each month.</p>
+            <span className="source">Salary policy</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="login-form">
+        <form onSubmit={submit}>
+          <h1>{creating ? "Create your account" : "Log in"}</h1>
+          <label>
+            Email
+            <input type="email" autoComplete="email" required value={email}
+              onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          <label>
+            Password
+            <input type="password" required maxLength={128}
+              minLength={creating ? 8 : undefined}
+              autoComplete={creating ? "new-password" : "current-password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          {creating && <p className="hint">Use at least 8 characters. New accounts start as student.</p>}
+          {message && <p className="error" role="alert">{message}</p>}
+          <button className="primary" disabled={busy}>
+            {busy ? "Please wait…" : creating ? "Create account" : "Log in"}
+          </button>
+        </form>
+        <p className="switch">
+          {creating ? "Already have an account?" : "New here?"}{" "}
+          <button className="link" onClick={() => { setCreating(!creating); setError(""); }}>
+            {creating ? "Log in" : "Create an account"}
+          </button>
+        </p>
+      </section>
+    </div>
+  );
+}

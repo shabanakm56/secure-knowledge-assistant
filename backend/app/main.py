@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.db import get_connection
 from app.auth import router as auth_router
@@ -10,8 +13,16 @@ app.include_router(auth_router)
 app.include_router(documents_router)
 app.include_router(chat_router)
 
+
 @app.get("/health")
 def health():
     with get_connection() as conn:
-        users = conn.execute("SELECT count(*) FROM users").fetchone()[0]
-    return {"status": "ok", "database": "connected", "users": users}
+        conn.execute("SELECT 1")
+    return {"status": "ok", "database": "connected"}
+
+
+# Online, the built front end is in the static folder. On your laptop that
+# folder doesn't exist, and Vite serves the front end instead.
+STATIC = Path(__file__).parent.parent / "static"
+if STATIC.is_dir():
+    app.mount("/", StaticFiles(directory=STATIC, html=True))

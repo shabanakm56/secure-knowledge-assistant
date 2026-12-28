@@ -6,7 +6,15 @@ from google import genai
 from google.genai import errors, types
 
 load_dotenv()
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+
+# When Google is busy (error 503), wait a moment and try again, up to 4 tries.
+retry = types.HttpRetryOptions(
+    attempts=4, initial_delay=2, max_delay=10, http_status_codes=[503]
+)
+client = genai.Client(
+    api_key=os.environ["GEMINI_API_KEY"],
+    http_options=types.HttpOptions(retry_options=retry),
+)
 
 
 def embed(text: str) -> str:
@@ -19,6 +27,8 @@ def embed(text: str) -> str:
     except errors.APIError as error:
         if error.code == 429:
             raise HTTPException(429, "Gemini limit reached, try again later")
+        if error.code == 503:
+            raise HTTPException(503, "The AI service is busy, try again in a minute")
         raise HTTPException(502, f"Gemini error {error.code}")
     return str(result.embeddings[0].values)
 

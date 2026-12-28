@@ -1,3 +1,6 @@
+from collections import Counter
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from google.genai import errors, types
 from pydantic import BaseModel, Field
@@ -8,6 +11,8 @@ from app.embeddings import client, embed_question
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 saved_answers: dict = {}
+DAILY_LIMIT = 20  # new questions per user per day
+questions_asked: Counter = Counter()
 NOT_FOUND = {
     "answer": "I don't know. I couldn't find this in the documents you can access.",
     "sources": [],
@@ -46,10 +51,20 @@ def ask_gemini(question: str, rows: list) -> ModelAnswer:
     except errors.APIError as error:
         if error.code == 429:
             raise HTTPException(429, "Gemini limit reached, try again later")
+        if error.code == 503:
+            raise HTTPException(503, "The AI service is busy, try again in a minute")
         raise HTTPException(502, f"Gemini error {error.code}")
     if not isinstance(response.parsed, ModelAnswer):
         raise HTTPException(502, "Gemini gave an unreadable answer, try again")
     return response.parsed
+
+
+def count_question(user_id: int):
+    """Stops one person using up the whole Gemini limit. Resets on restart."""
+    key = (user_id, date.today())
+    if questions_asked[key] >= DAILY_LIMIT:
+        raise HTTPException(429, "You've reached today's question limit, try again tomorrow")
+    questions_asked[key] += 1
 
 
 @router.post("")
@@ -69,6 +84,7 @@ def chat(data: Question, user: dict = Depends(get_current_user)):
     if key in saved_answers:
         return saved_answers[key]
 
+    count_question(user["id"])
     question_embedding = embed_question(question)
     with get_connection() as conn:
         rows = conn.execute(

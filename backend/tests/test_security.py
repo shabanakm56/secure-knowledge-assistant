@@ -168,6 +168,19 @@ def test_student_question_never_sends_staff_text_to_gemini(tokens, question):
     assert reply["sources"] == ["Library rules"]
 
 
+def test_daily_question_limit(tokens, monkeypatch):
+    monkeypatch.setattr(chat, "DAILY_LIMIT", 2)
+    monkeypatch.setattr(chat, "questions_asked", chat.Counter())
+    codes = [
+        client.post(
+            "/chat", headers=as_user(tokens["student"]), json={"question": f"Limit check {n}"}
+        ).status_code
+        for n in (1, 2, 3, 1)
+    ]
+    # The third new question is refused. The repeat of question 1 is a saved answer.
+    assert codes == [200, 200, 429, 200]
+
+
 def test_staff_can_get_the_staff_answer(tokens):
     reply = ask(tokens["staff"], "When are staff salaries paid?")
     assert SECRET_TEXT in reply["answer"]

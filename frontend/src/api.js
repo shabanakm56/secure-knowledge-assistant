@@ -1,5 +1,5 @@
 // Every request to the backend goes through this file.
-const BASE = import.meta.env.VITE_API_URL || "/api";
+const BASE = import.meta.env.VITE_API_URL ?? "/api";
 const KEY = "token";
 
 let token = null;

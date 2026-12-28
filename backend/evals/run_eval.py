@@ -16,6 +16,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
+from app import chat as chat_module
 from app.chat import NOT_FOUND, Question, chat
 from app.db import get_connection
 
@@ -49,7 +50,7 @@ def ask(item):
     for wait in [*RETRY_WAITS, None]:
         start = time.perf_counter()
         try:
-            reply = chat(Question(question=item["question"]), {"role": item["role"]})
+            reply = chat(Question(question=item["question"]), {"id": 0, "role": item["role"]})
             return reply, time.perf_counter() - start
         except HTTPException as error:
             print(f"    {error.detail}")
@@ -77,6 +78,7 @@ def percent(rows, key="correct"):
 def main():
     questions = json.loads((FOLDER / "questions.json").read_text(encoding="utf-8"))
     check_documents(questions)
+    chat_module.DAILY_LIMIT = len(questions) * 10  # the daily limit is for people
 
     results = []
     if RESULTS.exists() and "--fresh" not in sys.argv:

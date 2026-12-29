@@ -6,11 +6,16 @@ export default function Login({ onLogin, notice }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
+    if (creating && password !== confirm) {
+      setError("The passwords don't match. Type them again.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -68,6 +73,13 @@ export default function Login({ onLogin, notice }) {
               value={password}
               onChange={(event) => setPassword(event.target.value)} />
           </label>
+          {creating && (
+            <label>
+              Confirm password
+              <input type="password" required maxLength={128} autoComplete="new-password"
+                value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+            </label>
+          )}
           {creating && <p className="hint">Use at least 8 characters. New accounts start as student.</p>}
           {message && <p className="error" role="alert">{message}</p>}
           <button className="primary" disabled={busy}>
@@ -76,10 +88,13 @@ export default function Login({ onLogin, notice }) {
         </form>
         <p className="switch">
           {creating ? "Already have an account?" : "New here?"}{" "}
-          <button className="link" onClick={() => { setCreating(!creating); setError(""); }}>
+          <button className="link" onClick={() => { setCreating(!creating); setConfirm(""); setError(""); }}>
             {creating ? "Log in" : "Create an account"}
           </button>
         </p>
+        {!creating && (
+          <p className="hint">Forgot your password? Contact your administrator.</p>
+        )}
       </section>
     </div>
   );

@@ -7,11 +7,13 @@ from app.db import get_connection
 from app.auth import router as auth_router
 from app.documents import router as documents_router
 from app.chat import router as chat_router
+from app.users import router as users_router
 
 app = FastAPI(title="Secure Knowledge Assistant")
 app.include_router(auth_router)
 app.include_router(documents_router)
 app.include_router(chat_router)
+app.include_router(users_router)
 
 
 @app.get("/health")

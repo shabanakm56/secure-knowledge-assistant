@@ -3,6 +3,7 @@ import { login, register } from "./api.js";
 
 export default function Login({ onLogin, notice }) {
   const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -13,7 +14,7 @@ export default function Login({ onLogin, notice }) {
     setBusy(true);
     setError("");
     try {
-      if (creating) await register(email, password);
+      if (creating) await register(name.trim(), email, password);
       await login(email, password);
       await onLogin();
     } catch (problem) {
@@ -46,6 +47,14 @@ export default function Login({ onLogin, notice }) {
       <section className="login-form">
         <form onSubmit={submit}>
           <h1>{creating ? "Create your account" : "Log in"}</h1>
+          {creating && (
+            <label>
+              Full name
+              <input required maxLength={80} pattern=".*\S.*" title="Enter your full name"
+                autoComplete="name" value={name}
+                onChange={(event) => setName(event.target.value)} />
+            </label>
+          )}
           <label>
             Email
             <input type="email" autoComplete="email" required value={email}

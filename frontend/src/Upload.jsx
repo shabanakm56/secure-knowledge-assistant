@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { uploadDocument } from "./api.js";
 
-export default function Upload({ onUploaded, onError }) {
+export default function Upload({ departments, onUploaded, onError }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -16,7 +16,10 @@ export default function Upload({ onUploaded, onError }) {
     try {
       const saved = await uploadDocument(data);
       form.reset();
-      setDone(`Added "${saved.title}". It can be read by: ${saved.roles.join(", ")}.`);
+      setDone(
+        `Uploaded "${saved.title}". Access: ${saved.roles.join(", ")}` +
+          (saved.department ? ` (${saved.department} only, plus administrators).` : ".")
+      );
       await onUploaded();
     } catch (problem) {
       onError(problem, setError);
@@ -26,7 +29,7 @@ export default function Upload({ onUploaded, onError }) {
 
   return (
     <section className="upload">
-      <h1>Add a document</h1>
+      <h1>Upload a document</h1>
       <form onSubmit={submit}>
         <label>
           Title
@@ -38,18 +41,25 @@ export default function Upload({ onUploaded, onError }) {
         </label>
         <p className="hint">PDF or TXT, up to 2 MB.</p>
         <fieldset>
-          <legend>Who can read it?</legend>
+          <legend>Access permissions</legend>
           <label className="check">
             <input type="checkbox" name="students_can_read" value="true" /> Students
           </label>
           <label className="check">
             <input type="checkbox" name="staff_can_read" value="true" /> Staff
           </label>
-          <p className="hint">Admins can always read it.</p>
+          <p className="hint">Administrators always have access.</p>
         </fieldset>
+        <label>
+          Department
+          <select name="department">
+            <option value="">All departments</option>
+            {departments.map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
         {error && <p className="error" role="alert">{error}</p>}
         {done && <p className="success" role="status">{done}</p>}
-        <button className="primary" disabled={busy}>{busy ? "Adding…" : "Add document"}</button>
+        <button className="primary" disabled={busy}>{busy ? "Uploading…" : "Upload document"}</button>
       </form>
     </section>
   );

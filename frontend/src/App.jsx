@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { deleteDocument, getDocument, getDocuments, getMe, hasToken, setToken } from "./api.js";
+import { deleteDocument, getDepartments, getDocument, getDocuments, getMe, hasToken, setToken } from "./api.js";
 import Login from "./Login.jsx";
 import Chat from "./Chat.jsx";
 import Upload from "./Upload.jsx";
+import People from "./People.jsx";
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [documents, setDocuments] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [page, setPage] = useState("ask");
   const [loading, setLoading] = useState(hasToken());
   const [notice, setNotice] = useState("");
@@ -31,7 +33,8 @@ export default function App() {
   );
 
   const loadAccount = useCallback(async () => {
-    const [me, docs] = await Promise.all([getMe(), getDocuments()]);
+    const [me, docs, list] = await Promise.all([getMe(), getDocuments(), getDepartments()]);
+    setDepartments(list);
     setDocuments(docs);
     setUser(me);
     setNotice("");
@@ -79,21 +82,27 @@ export default function App() {
         {user.role === "admin" && (
           <nav aria-label="Pages">
             <button aria-current={page === "ask" ? "page" : undefined} onClick={() => setPage("ask")}>
-              Ask
+              Assistant
             </button>
             <button aria-current={page === "add" ? "page" : undefined} onClick={() => setPage("add")}>
-              Add document
+              Upload document
+            </button>
+            <button aria-current={page === "people" ? "page" : undefined} onClick={() => setPage("people")}>
+              User management
             </button>
           </nav>
         )}
-        <span className="account">{user.email}</span>
+        <span className="account" title={user.email}>{user.name || user.email}</span>
         <span className="role">{user.role}</span>
         <button className="quiet" onClick={() => logout()}>Log out</button>
       </header>
 
       <aside className="shelf">
-        <h2>What you can read</h2>
-        <p>Your answers come only from these documents.</p>
+        <h2>Available documents</h2>
+        <p>
+          {user.department && <b>{user.department}. </b>}
+          Answers are based only on these documents.
+        </p>
         {documents.length > 0 ? (
           <ul>
             {documents.map((doc) => (
@@ -103,6 +112,7 @@ export default function App() {
                   onClick={() => openDocument(doc)}
                 >
                   {doc.title}
+                  {doc.department && <small>{doc.department}</small>}
                 </button>
               </li>
             ))}
@@ -119,7 +129,7 @@ export default function App() {
         </div>
         {page === "read" && opened && (
           <article className="reader">
-            <button className="quiet" onClick={() => setPage("ask")}>Back to questions</button>
+            <button className="quiet" onClick={() => setPage("ask")}>Back to assistant</button>
             <h1>{opened.title}</h1>
             <p>{opened.text}</p>
             {user.role === "admin" && (
@@ -131,9 +141,13 @@ export default function App() {
         )}
         {page === "add" && user.role === "admin" && (
           <Upload
+            departments={departments}
             onError={handleError}
             onUploaded={async () => setDocuments(await getDocuments())}
           />
+        )}
+        {page === "people" && user.role === "admin" && (
+          <People me={user} departments={departments} onError={handleError} />
         )}
       </main>
     </div>

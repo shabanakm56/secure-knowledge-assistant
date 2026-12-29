@@ -50,7 +50,8 @@ def ask(item):
     for wait in [*RETRY_WAITS, None]:
         start = time.perf_counter()
         try:
-            reply = chat(Question(question=item["question"]), {"id": 0, "role": item["role"]})
+            user = {"id": 0, "role": item["role"], "department": None}
+            reply = chat(Question(question=item["question"]), user)
             return reply, time.perf_counter() - start
         except HTTPException as error:
             print(f"    {error.detail}")

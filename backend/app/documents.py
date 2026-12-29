@@ -3,19 +3,14 @@ from io import BytesIO
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pypdf import PdfReader
 
-from app.auth import get_current_user
+from app.access import CAN_READ, DEPARTMENTS, access_values
+from app.auth import get_current_user, require_admin
 from app.db import get_connection
 from app.embeddings import embed_document
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CHUNKS = 30
-
-
-def require_admin(user: dict = Depends(get_current_user)):
-    if user["role"] != "admin":
-        raise HTTPException(403, "Admins only")
-    return user
 
 
 def read_text(filename: str, data: bytes) -> str:
@@ -45,9 +40,12 @@ def upload_document(
     title: str = Form(min_length=1, max_length=200),
     students_can_read: bool = Form(False),
     staff_can_read: bool = Form(False),
+    department: str = Form(""),  # empty means all departments
     file: UploadFile = File(),
     user: dict = Depends(require_admin),
 ):
+    if department and department not in DEPARTMENTS:
+        raise HTTPException(400, "Unknown department")
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "File is larger than 2 MB")
@@ -72,9 +70,9 @@ def upload_document(
 
     with get_connection() as conn:
         document_id = conn.execute(
-            "INSERT INTO documents (title, allowed_roles, uploaded_by) "
-            "VALUES (%s, %s, %s) RETURNING id",
-            (title, roles, user["id"]),
+            "INSERT INTO documents (title, allowed_roles, department, uploaded_by) "
+            "VALUES (%s, %s, %s, %s) RETURNING id",
+            (title, roles, department or None, user["id"]),
         ).fetchone()[0]
         for chunk, embedding in zip(chunks, embeddings):
             conn.execute(
@@ -82,17 +80,23 @@ def upload_document(
                 "VALUES (%s, %s, %s::vector)",
                 (document_id, chunk, embedding),
             )
-    return {"id": document_id, "title": title, "roles": roles, "chunks": len(chunks)}
+    return {
+        "id": document_id,
+        "title": title,
+        "roles": roles,
+        "department": department or None,
+        "chunks": len(chunks),
+    }
 
 
 @router.get("")
 def list_documents(user: dict = Depends(get_current_user)):
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT id, title FROM documents WHERE %s = ANY(allowed_roles) ORDER BY id",
-            (user["role"],),
+            f"SELECT d.id, d.title, d.department FROM documents d WHERE {CAN_READ} ORDER BY d.id",
+            access_values(user),
         ).fetchall()
-    return [{"id": row[0], "title": row[1]} for row in rows]
+    return [{"id": row[0], "title": row[1], "department": row[2]} for row in rows]
 
 
 def join_chunks(chunks: list[str], overlap: int = 40) -> str:
@@ -109,8 +113,8 @@ def read_document(document_id: int, user: dict = Depends(get_current_user)):
         rows = conn.execute(
             "SELECT d.title, c.content FROM documents d "
             "JOIN chunks c ON c.document_id = d.id "
-            "WHERE d.id = %s AND %s = ANY(d.allowed_roles) ORDER BY c.id",
-            (document_id, user["role"]),
+            f"WHERE d.id = %(id)s AND {CAN_READ} ORDER BY c.id",
+            {"id": document_id, **access_values(user)},
         ).fetchall()
     # The same reply for "missing" and "not allowed", so nothing is given away.
     if not rows:

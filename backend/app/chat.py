@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from google.genai import errors, types
 from pydantic import BaseModel, Field
 
+from app.access import CAN_READ, access_values
 from app.auth import get_current_user
 from app.db import get_connection
 from app.embeddings import client, embed_question
@@ -70,17 +71,16 @@ def count_question(user_id: int):
 @router.post("")
 def chat(data: Question, user: dict = Depends(get_current_user)):
     question = " ".join(data.question.split())
-    role = user["role"]
+    access = access_values(user)
 
     with get_connection() as conn:
         count, latest = conn.execute(
-            "SELECT count(*), max(id) FROM documents WHERE %s = ANY(allowed_roles)",
-            (role,),
+            f"SELECT count(*), max(d.id) FROM documents d WHERE {CAN_READ}", access
         ).fetchone()
     if count == 0:
         return NOT_FOUND
 
-    key = (role, question.lower(), count, latest)
+    key = (user["role"], user["department"], question.lower(), count, latest)
     if key in saved_answers:
         return saved_answers[key]
 
@@ -90,9 +90,9 @@ def chat(data: Question, user: dict = Depends(get_current_user)):
         rows = conn.execute(
             "SELECT d.title, c.content FROM chunks c "
             "JOIN documents d ON d.id = c.document_id "
-            "WHERE %s = ANY(d.allowed_roles) "
-            "ORDER BY c.embedding <=> %s::vector LIMIT 5",
-            (role, question_embedding),
+            f"WHERE {CAN_READ} "
+            "ORDER BY c.embedding <=> %(embedding)s::vector LIMIT 5",
+            {**access, "embedding": question_embedding},
         ).fetchall()
 
     result = ask_gemini(question, rows)

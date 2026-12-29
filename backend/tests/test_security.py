@@ -13,11 +13,13 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app import auth, chat, db, documents
+from app import auth, chat, db, documents, users
 from app import main as main_module
 
 PASSWORD = "test-password-123"
 SECRET_TEXT = "Staff salaries are paid on the last working day."
+LAB_TEXT = "The computer lab closes at 6 PM."
+KEY_TEXT = "The lab keys are in room 12."
 PUBLIC_TEXT = "The library late fee is 5 rupees per day."
 
 client = TestClient(main_module.app)
@@ -44,7 +46,7 @@ def tokens():
         return conn
 
     patch = pytest.MonkeyPatch()
-    for module in (auth, chat, documents, main_module):
+    for module in (auth, chat, documents, users, main_module):
         patch.setattr(module, "get_connection", test_connection)
     fake_embedding = str([0.1] * 768)
     patch.setattr(documents, "embed_document", lambda title, text: fake_embedding)
@@ -62,7 +64,7 @@ def tokens():
         result = {}
         for role in ("student", "staff", "admin"):
             email = f"{role}@example.com"
-            client.post("/auth/register", json={"email": email, "password": PASSWORD})
+            register(email)
             with test_connection() as conn:
                 conn.execute("UPDATE users SET role = %s WHERE email = %s", (role, email))
             reply = client.post("/auth/login", data={"username": email, "password": PASSWORD})
@@ -77,15 +79,25 @@ def tokens():
         patch.undo()
 
 
+def register(email, **extra):
+    person = {"name": "Test Person", "email": email, "password": PASSWORD, **extra}
+    return client.post("/auth/register", json=person)
+
+
 def as_user(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def upload(token, title, text, students, staff=True):
+def upload(token, title, text, students, staff=True, department=""):
     reply = client.post(
         "/documents",
         headers=as_user(token),
-        data={"title": title, "students_can_read": students, "staff_can_read": staff},
+        data={
+            "title": title,
+            "students_can_read": students,
+            "staff_can_read": staff,
+            "department": department,
+        },
         files={"file": ("test.txt", text.encode())},
     )
     return reply.status_code
@@ -101,7 +113,8 @@ def ask(token, question):
 
 @pytest.mark.parametrize(
     "method, path",
-    [("GET", "/auth/me"), ("GET", "/documents"), ("GET", "/documents/1"), ("DELETE", "/documents/1"), ("POST", "/documents"), ("POST", "/chat")],
+    [("GET", "/auth/me"), ("GET", "/documents"), ("GET", "/documents/1"), ("DELETE", "/documents/1"),
+     ("GET", "/users"), ("PATCH", "/users/1"), ("GET", "/departments"), ("POST", "/documents"), ("POST", "/chat")],
 )
 def test_login_is_required(tokens, method, path):
     assert client.request(method, path).status_code == 401
@@ -142,16 +155,13 @@ def test_expired_token_is_refused(tokens):
     assert client.get("/auth/me", headers=as_user(expired)).status_code == 401
 
 
-def test_nobody_can_register_as_admin(tokens):
-    client.post(
-        "/auth/register",
-        json={"email": "sneaky@example.com", "password": PASSWORD, "role": "admin"},
-    )
+def test_nobody_can_choose_their_own_access(tokens):
+    register("sneaky@example.com", role="admin", department="Computer Science")
     login = client.post(
         "/auth/login", data={"username": "sneaky@example.com", "password": PASSWORD}
     )
     me = client.get("/auth/me", headers=as_user(login.json()["access_token"])).json()
-    assert me["role"] == "student"
+    assert (me["role"], me["department"]) == ("student", None)
 
 
 def test_passwords_are_stored_as_hashes(tokens):
@@ -245,3 +255,109 @@ def test_saved_answers_are_not_shared_between_roles(tokens):
     question = "What is the pay day?"
     assert SECRET_TEXT in ask(tokens["staff"], question)["answer"]
     assert SECRET_TEXT not in ask(tokens["student"], question)["answer"]
+
+
+# ---- Departments and the People page ----
+
+
+@pytest.fixture(scope="module")
+def people(tokens):
+    """A student and a staff member in Computer Science, and a Commerce student."""
+    result = {}
+    for name, role, department in [
+        ("cs_student", "student", "Computer Science"),
+        ("cs_staff", "staff", "Computer Science"),
+        ("commerce_student", "student", "Commerce"),
+    ]:
+        email = f"{name}@example.com"
+        assert register(email).status_code == 201
+        assert change(tokens["admin"], email, role, department) == 204
+        reply = client.post("/auth/login", data={"username": email, "password": PASSWORD})
+        result[name] = reply.json()["access_token"]
+    for title, text, students in [("Lab rules", LAB_TEXT, True), ("Lab keys", KEY_TEXT, False)]:
+        assert upload(tokens["admin"], title, text, students, department="Computer Science") == 201
+    return result
+
+
+def user_id(token, email):
+    listed = client.get("/users", headers=as_user(token)).json()
+    return next(person["id"] for person in listed if person["email"] == email)
+
+
+def change(admin, email, role, department, token=None):
+    path = f"/users/{user_id(admin, email)}"
+    body = {"role": role, "department": department}
+    return client.patch(path, headers=as_user(token or admin), json=body).status_code
+
+
+def test_documents_depend_on_department_and_role(tokens, people):
+    lab = {"Lab rules", "Lab keys"}
+    assert titles(people["cs_student"]) & lab == {"Lab rules"}
+    assert titles(people["cs_staff"]) & lab == lab
+    assert titles(tokens["admin"]) & lab == lab
+    for token in (people["commerce_student"], tokens["student"], tokens["staff"]):
+        assert titles(token) & lab == set()
+        assert "Library rules" in titles(token)
+
+
+def test_opening_a_document_depends_on_department(tokens, people):
+    listed = client.get("/documents", headers=as_user(tokens["admin"])).json()
+    path = f"/documents/{next(d['id'] for d in listed if d['title'] == 'Lab rules')}"
+    assert client.get(path, headers=as_user(people["cs_student"])).status_code == 200
+    for token in (people["commerce_student"], tokens["student"], tokens["staff"]):
+        assert client.get(path, headers=as_user(token)).status_code == 404
+
+
+def test_other_departments_text_is_never_sent_to_gemini(tokens, people):
+    # Computer Science asks first, so its saved answer could be reused by mistake.
+    question = "When does the lab close?"
+    assert LAB_TEXT in ask(people["cs_student"], question)["answer"]
+    sent_to_gemini.clear()
+    for token in (people["commerce_student"], tokens["student"], tokens["staff"]):
+        assert LAB_TEXT not in ask(token, question)["answer"]
+    assert len(sent_to_gemini) == 3
+    assert all(LAB_TEXT not in text and KEY_TEXT not in text for text in sent_to_gemini)
+
+
+def test_saved_answers_are_not_shared_between_departments(tokens, people):
+    # Give Commerce documents until both students can read the same number, with
+    # the newest one shared. Then only the department keeps their answers apart.
+    admin = tokens["admin"]
+    assert upload(admin, "Shop rules", "The shop is shut.", True, department="Commerce") == 201
+    assert upload(admin, "Parking", "Park behind the hall.", True) == 201
+    counts = [len(titles(people[name])) for name in ("cs_student", "commerce_student")]
+    assert counts[0] == counts[1]
+
+    question = "What time does it shut?"
+    assert LAB_TEXT in ask(people["cs_student"], question)["answer"]
+    assert LAB_TEXT not in ask(people["commerce_student"], question)["answer"]
+
+
+def test_only_admins_can_manage_people(tokens, people):
+    email = "cs_student@example.com"
+    for token in (people["cs_student"], people["cs_staff"], tokens["staff"]):
+        assert client.get("/users", headers=as_user(token)).status_code == 403
+        assert change(tokens["admin"], email, "admin", None, token=token) == 403
+    listed = client.get("/users", headers=as_user(tokens["admin"])).json()
+    assert all("password" not in key for person in listed for key in person)
+
+
+def test_unknown_roles_and_departments_are_refused(tokens, people):
+    email = "cs_student@example.com"
+    assert change(tokens["admin"], email, "boss", None) == 422
+    assert change(tokens["admin"], email, "student", "Magic") == 422
+    assert upload(tokens["admin"], "Spells", "text", True, department="Magic") == 400
+
+
+def test_admin_cannot_remove_their_own_admin_role(tokens, people):
+    assert change(tokens["admin"], "admin@example.com", "student", None) == 400
+
+
+def test_changed_access_works_straight_away(tokens, people):
+    email = "commerce_student@example.com"
+    token = people["commerce_student"]
+    assert "Lab rules" not in titles(token)
+    assert change(tokens["admin"], email, "student", "Computer Science") == 204
+    assert "Lab rules" in titles(token)
+    assert change(tokens["admin"], email, "student", "Commerce") == 204
+    assert "Lab rules" not in titles(token)

@@ -33,6 +33,7 @@ def record_attempt(email: str):
 
 
 class RegisterRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
@@ -42,8 +43,9 @@ def register(data: RegisterRequest):
     try:
         with get_connection() as conn:
             conn.execute(
-                "INSERT INTO users (email, password_hash, role) VALUES (%s, %s, 'student')",
-                (data.email.lower(), hasher.hash(data.password)),
+                "INSERT INTO users (name, email, password_hash, role) "
+                "VALUES (%s, %s, %s, 'student')",
+                (data.name.strip(), data.email.lower(), hasher.hash(data.password)),
             )
     except UniqueViolation:
         raise HTTPException(409, "Email already registered")
@@ -74,11 +76,17 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
         raise HTTPException(401, "Invalid or expired token")
     with get_connection() as conn:
         user = conn.execute(
-            "SELECT id, email, role FROM users WHERE id = %s", (user_id,)
+            "SELECT id, email, role, name, department FROM users WHERE id = %s", (user_id,)
         ).fetchone()
     if user is None:
         raise HTTPException(401, "User not found")
-    return {"id": user[0], "email": user[1], "role": user[2]}
+    return dict(zip(("id", "email", "role", "name", "department"), user))
+
+
+def require_admin(user: dict = Depends(get_current_user)):
+    if user["role"] != "admin":
+        raise HTTPException(403, "Admins only")
+    return user
 
 
 @router.get("/me")

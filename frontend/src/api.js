@@ -46,9 +46,9 @@ async function request(path, options = {}) {
   throw error;
 }
 
-function postJson(path, body) {
+function sendJson(path, body, method = "POST") {
   return request(path, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -62,13 +62,17 @@ export async function login(email, password) {
   setToken(data.access_token);
 }
 
-export const register = (email, password) =>
-  postJson("/auth/register", { email, password });
+export const register = (name, email, password) =>
+  sendJson("/auth/register", { name, email, password });
+export const getDepartments = () => request("/departments");
+export const getPeople = () => request("/users");
+export const updatePerson = (id, role, department) =>
+  sendJson(`/users/${id}`, { role, department }, "PATCH");
 export const getMe = () => request("/auth/me");
 export const getDocuments = () => request("/documents");
 export const getDocument = (id) => request(`/documents/${id}`);
 export const deleteDocument = (id) =>
   request(`/documents/${id}`, { method: "DELETE" });
-export const askQuestion = (question) => postJson("/chat", { question });
+export const askQuestion = (question) => sendJson("/chat", { question });
 export const uploadDocument = (formData) =>
   request("/documents", { method: "POST", body: formData });

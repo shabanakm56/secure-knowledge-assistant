@@ -67,6 +67,8 @@ export const register = (email, password) =>
 export const getMe = () => request("/auth/me");
 export const getDocuments = () => request("/documents");
 export const getDocument = (id) => request(`/documents/${id}`);
+export const deleteDocument = (id) =>
+  request(`/documents/${id}`, { method: "DELETE" });
 export const askQuestion = (question) => postJson("/chat", { question });
 export const uploadDocument = (formData) =>
   request("/documents", { method: "POST", body: formData });

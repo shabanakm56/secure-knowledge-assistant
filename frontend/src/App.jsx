@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getDocument, getDocuments, getMe, hasToken, setToken } from "./api.js";
+import { deleteDocument, getDocument, getDocuments, getMe, hasToken, setToken } from "./api.js";
 import Login from "./Login.jsx";
 import Chat from "./Chat.jsx";
 import Upload from "./Upload.jsx";
@@ -57,6 +57,18 @@ export default function App() {
     }
   }
 
+  async function removeDocument(doc) {
+    if (!window.confirm(`Delete "${doc.title}"? This can't be undone.`)) return;
+    try {
+      await deleteDocument(doc.id);
+      setPage("ask");
+      setOpened(null);
+      setDocuments((list) => list.filter((item) => item.id !== doc.id));
+    } catch (error) {
+      handleError(error, (text) => window.alert(text));
+    }
+  }
+
   if (loading) return <p className="loading">Loading your documents…</p>;
   if (!user) return <Login onLogin={loadAccount} notice={notice} />;
 
@@ -110,6 +122,11 @@ export default function App() {
             <button className="quiet" onClick={() => setPage("ask")}>Back to questions</button>
             <h1>{opened.title}</h1>
             <p>{opened.text}</p>
+            {user.role === "admin" && (
+              <button className="danger" onClick={() => removeDocument(opened)}>
+                Delete document
+              </button>
+            )}
           </article>
         )}
         {page === "add" && user.role === "admin" && (

@@ -101,7 +101,7 @@ def ask(token, question):
 
 @pytest.mark.parametrize(
     "method, path",
-    [("GET", "/auth/me"), ("GET", "/documents"), ("GET", "/documents/1"), ("POST", "/documents"), ("POST", "/chat")],
+    [("GET", "/auth/me"), ("GET", "/documents"), ("GET", "/documents/1"), ("DELETE", "/documents/1"), ("POST", "/documents"), ("POST", "/chat")],
 )
 def test_login_is_required(tokens, method, path):
     assert client.request(method, path).status_code == 401
@@ -112,6 +112,24 @@ def test_wrong_password_is_refused(tokens):
         "/auth/login", data={"username": "admin@example.com", "password": "wrong-password"}
     )
     assert reply.status_code == 401
+
+
+def test_password_guessing_is_slowed_down(tokens, monkeypatch):
+    monkeypatch.setattr(auth, "recent_attempts", {})
+
+    def login(email, password):
+        form = {"username": email, "password": password}
+        return client.post("/auth/login", data=form).status_code
+
+    # A correct login clears the count, so ordinary typing mistakes are fine.
+    assert [login("staff@example.com", "wrong") for _ in range(4)] == [401] * 4
+    assert login("staff@example.com", PASSWORD) == 200
+    assert [login("Staff@example.com", "wrong") for _ in range(6)] == [401] * 5 + [429]
+    assert login("staff@example.com", PASSWORD) == 429
+    assert login("student@example.com", PASSWORD) == 200
+
+    monkeypatch.setattr(auth, "WAIT_SECONDS", 0)
+    assert login("staff@example.com", PASSWORD) == 200
 
 
 def test_forged_token_is_refused(tokens):
@@ -161,6 +179,22 @@ def test_opening_a_document_depends_on_role(tokens):
     refused = client.get(path, headers=as_user(tokens["student"]))
     assert refused.status_code == 404
     assert "salar" not in refused.text.lower()
+
+
+def test_only_admins_can_delete(tokens):
+    assert upload(tokens["admin"], "Old rules", "Old text.", True) == 201
+    listed = client.get("/documents", headers=as_user(tokens["admin"])).json()
+    old_id = next(doc["id"] for doc in listed if doc["title"] == "Old rules")
+    path = f"/documents/{old_id}"
+    assert client.delete(path, headers=as_user(tokens["student"])).status_code == 403
+    assert client.delete(path, headers=as_user(tokens["staff"])).status_code == 403
+    assert "Old rules" in titles(tokens["student"])
+    assert client.delete(path, headers=as_user(tokens["admin"])).status_code == 204
+    assert client.delete(path, headers=as_user(tokens["admin"])).status_code == 404
+    assert "Old rules" not in titles(tokens["admin"])
+    with auth.get_connection() as conn:
+        left = conn.execute("SELECT 1 FROM chunks WHERE content = 'Old text.'").fetchone()
+    assert left is None
 
 
 @pytest.mark.parametrize("length", [1, 40, 199, 200, 201, 360, 361, 1000])

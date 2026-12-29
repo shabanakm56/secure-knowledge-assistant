@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -14,6 +15,21 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 hasher = PasswordHash.recommended()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 JWT_SECRET = os.environ["JWT_SECRET"]
+MAX_ATTEMPTS = 5  # wrong passwords allowed for one email...
+WAIT_SECONDS = 5 * 60  # ...in this many seconds
+recent_attempts: dict[str, list[float]] = {}
+
+
+def record_attempt(email: str):
+    """Slows down password guessing. Resets when the server restarts."""
+    now = time.monotonic()
+    if len(recent_attempts) > 10_000:
+        recent_attempts.clear()
+    attempts = [t for t in recent_attempts.get(email, []) if now - t < WAIT_SECONDS]
+    recent_attempts[email] = attempts
+    if len(attempts) >= MAX_ATTEMPTS:
+        raise HTTPException(429, "Too many wrong passwords, try again in 5 minutes")
+    attempts.append(now)
 
 
 class RegisterRequest(BaseModel):
@@ -36,13 +52,16 @@ def register(data: RegisterRequest):
 
 @router.post("/login")
 def login(form: OAuth2PasswordRequestForm = Depends()):
+    email = form.username.lower()
+    record_attempt(email)
     with get_connection() as conn:
         user = conn.execute(
             "SELECT id, password_hash FROM users WHERE email = %s",
-            (form.username.lower(),),
+            (email,),
         ).fetchone()
     if user is None or not hasher.verify(form.password, user[1]):
         raise HTTPException(401, "Wrong email or password")
+    recent_attempts.pop(email, None)
     expires = datetime.now(timezone.utc) + timedelta(hours=1)
     token = jwt.encode({"sub": str(user[0]), "exp": expires}, JWT_SECRET, algorithm="HS256")
     return {"access_token": token, "token_type": "bearer"}

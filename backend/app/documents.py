@@ -116,3 +116,14 @@ def read_document(document_id: int, user: dict = Depends(get_current_user)):
     if not rows:
         raise HTTPException(404, "Document not found")
     return {"title": rows[0][0], "text": join_chunks([row[1] for row in rows])}
+
+
+@router.delete("/{document_id}", status_code=204)
+def delete_document(document_id: int, user: dict = Depends(require_admin)):
+    # The database deletes the document's chunks with it (ON DELETE CASCADE).
+    with get_connection() as conn:
+        deleted = conn.execute(
+            "DELETE FROM documents WHERE id = %s", (document_id,)
+        ).rowcount
+    if not deleted:
+        raise HTTPException(404, "Document not found")

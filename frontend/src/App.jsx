@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getDocuments, getMe, hasToken, setToken } from "./api.js";
+import { getDocument, getDocuments, getMe, hasToken, setToken } from "./api.js";
 import Login from "./Login.jsx";
 import Chat from "./Chat.jsx";
 import Upload from "./Upload.jsx";
@@ -10,12 +10,14 @@ export default function App() {
   const [page, setPage] = useState("ask");
   const [loading, setLoading] = useState(hasToken());
   const [notice, setNotice] = useState("");
+  const [opened, setOpened] = useState(null);
 
   const logout = useCallback((message = "") => {
     setToken(null);
     setUser(null);
     setDocuments([]);
     setPage("ask");
+    setOpened(null);
     setNotice(message);
   }, []);
 
@@ -41,6 +43,19 @@ export default function App() {
       .catch((error) => handleError(error, setNotice))
       .finally(() => setLoading(false));
   }, [loadAccount, handleError]);
+
+  async function openDocument(doc) {
+    setPage("read");
+    setOpened({ id: doc.id, title: doc.title, text: "Opening…" });
+    // Ignore a slow reply if another document was opened meanwhile.
+    const show = (text) =>
+      setOpened((now) => (now?.id === doc.id ? { ...now, text } : now));
+    try {
+      show((await getDocument(doc.id)).text);
+    } catch (error) {
+      handleError(error, show);
+    }
+  }
 
   if (loading) return <p className="loading">Loading your documents…</p>;
   if (!user) return <Login onLogin={loadAccount} notice={notice} />;
@@ -69,7 +84,16 @@ export default function App() {
         <p>Your answers come only from these documents.</p>
         {documents.length > 0 ? (
           <ul>
-            {documents.map((doc) => <li key={doc.id}>{doc.title}</li>)}
+            {documents.map((doc) => (
+              <li key={doc.id}>
+                <button
+                  aria-current={page === "read" && opened?.id === doc.id ? "true" : undefined}
+                  onClick={() => openDocument(doc)}
+                >
+                  {doc.title}
+                </button>
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="empty">No documents have been shared with you yet.</p>
@@ -81,6 +105,13 @@ export default function App() {
         <div className="page" hidden={page !== "ask"}>
           <Chat documents={documents} onError={handleError} />
         </div>
+        {page === "read" && opened && (
+          <article className="reader">
+            <button className="quiet" onClick={() => setPage("ask")}>Back to questions</button>
+            <h1>{opened.title}</h1>
+            <p>{opened.text}</p>
+          </article>
+        )}
         {page === "add" && user.role === "admin" && (
           <Upload
             onError={handleError}

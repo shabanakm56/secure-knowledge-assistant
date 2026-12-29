@@ -101,7 +101,7 @@ def ask(token, question):
 
 @pytest.mark.parametrize(
     "method, path",
-    [("GET", "/auth/me"), ("GET", "/documents"), ("POST", "/documents"), ("POST", "/chat")],
+    [("GET", "/auth/me"), ("GET", "/documents"), ("GET", "/documents/1"), ("POST", "/documents"), ("POST", "/chat")],
 )
 def test_login_is_required(tokens, method, path):
     assert client.request(method, path).status_code == 401
@@ -151,6 +151,22 @@ def test_document_list_depends_on_role(tokens):
     assert titles(tokens["student"]) == {"Library rules"}
     assert titles(tokens["staff"]) == {"Library rules", "Salary policy"}
     assert titles(tokens["admin"]) == {"Library rules", "Salary policy"}
+
+
+def test_opening_a_document_depends_on_role(tokens):
+    listed = client.get("/documents", headers=as_user(tokens["admin"])).json()
+    salary_id = next(doc["id"] for doc in listed if doc["title"] == "Salary policy")
+    path = f"/documents/{salary_id}"
+    assert client.get(path, headers=as_user(tokens["staff"])).json()["text"] == SECRET_TEXT
+    refused = client.get(path, headers=as_user(tokens["student"]))
+    assert refused.status_code == 404
+    assert "salar" not in refused.text.lower()
+
+
+@pytest.mark.parametrize("length", [1, 40, 199, 200, 201, 360, 361, 1000])
+def test_opened_document_has_the_full_text(length):
+    text = " ".join(f"word{n}" for n in range(length))
+    assert documents.join_chunks(documents.split_text(text)) == text
 
 
 @pytest.mark.parametrize(

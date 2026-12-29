@@ -93,3 +93,26 @@ def list_documents(user: dict = Depends(get_current_user)):
             (user["role"],),
         ).fetchall()
     return [{"id": row[0], "title": row[1]} for row in rows]
+
+
+def join_chunks(chunks: list[str], overlap: int = 40) -> str:
+    """Rebuilds the text. Each chunk after the first repeats some words."""
+    words = chunks[0].split()
+    for chunk in chunks[1:]:
+        words += chunk.split()[overlap:]
+    return " ".join(words)
+
+
+@router.get("/{document_id}")
+def read_document(document_id: int, user: dict = Depends(get_current_user)):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT d.title, c.content FROM documents d "
+            "JOIN chunks c ON c.document_id = d.id "
+            "WHERE d.id = %s AND %s = ANY(d.allowed_roles) ORDER BY c.id",
+            (document_id, user["role"]),
+        ).fetchall()
+    # The same reply for "missing" and "not allowed", so nothing is given away.
+    if not rows:
+        raise HTTPException(404, "Document not found")
+    return {"title": rows[0][0], "text": join_chunks([row[1] for row in rows])}

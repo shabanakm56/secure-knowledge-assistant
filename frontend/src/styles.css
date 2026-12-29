@@ -106,7 +106,7 @@ input::file-selector-button { margin-right: 0.8rem; padding: 0.3rem 0.8rem; bord
 .menu > button:hover, .menu > button[aria-expanded="true"] { background: var(--panel); }
 .menu > button .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu > button svg { flex-shrink: 0; }
-.menu-panel { position: absolute; z-index: 5; top: calc(100% + 0.5rem); right: 0; width: 12rem; padding: 1.1rem; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 12px 32px rgb(51 43 87 / 18%); }
+.menu-panel { position: absolute; z-index: 5; top: calc(100% + 0.5rem); right: 0; width: 21rem; padding: 1.1rem; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 12px 32px rgb(51 43 87 / 18%); }
 .menu-panel p { padding: 0 0.8rem; color: var(--muted); font-size: 0.92rem; overflow-wrap: anywhere; }
 .menu-panel p b { display: block; color: var(--ink); font-size: 1.02rem; }
 .menu-panel button { display: block; width: 100%; margin-top: 0.2rem; padding: 0.6rem 0.8rem; border-radius: 10px; font-weight: 600; text-align: left; }

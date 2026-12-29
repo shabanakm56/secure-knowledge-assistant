@@ -4,6 +4,8 @@ import Login from "./Login.jsx";
 import Chat from "./Chat.jsx";
 import Upload from "./Upload.jsx";
 import People from "./People.jsx";
+import AccountMenu from "./AccountMenu.jsx";
+import Account from "./Account.jsx";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -92,9 +94,7 @@ export default function App() {
             </button>
           </nav>
         )}
-        <span className="account" title={user.email}>{user.name || user.email}</span>
-        <span className="role">{user.role}</span>
-        <button className="quiet" onClick={() => logout()}>Log out</button>
+        <AccountMenu user={user} onSettings={() => setPage("account")} onLogout={() => logout()} />
       </header>
 
       <aside className="shelf">
@@ -144,6 +144,14 @@ export default function App() {
             departments={departments}
             onError={handleError}
             onUploaded={async () => setDocuments(await getDocuments())}
+          />
+        )}
+        {page === "account" && (
+          <Account
+            user={user}
+            onBack={() => setPage("ask")}
+            onDeleted={() => logout("Your account has been deleted.")}
+            onError={handleError}
           />
         )}
         {page === "people" && user.role === "admin" && (

@@ -25,7 +25,10 @@ restricted document is never sent to the AI, so a clever question can't reveal i
 - Register and log in, with hashed passwords and a limit on wrong attempts
 - Access by role (student, staff, admin) and by department
 - Admins add PDF or TXT documents, choose who can read them, and delete them
-- Admins set each person's role and department on the User management page
+- Admins set each person's role and department, reset forgotten passwords and
+  delete users on the User management page
+- People can change their password or delete their account. A password change or
+  reset ends older logins
 - Answers show the document they came from, and people can open it to check
 - Says "I don't know" when the answer isn't in the documents
 - Daily question limit per user, and automatic retry when the AI service is busy
@@ -48,9 +51,9 @@ restricted document is never sent to the AI, so a clever question can't reveal i
 
 ## Testing
 
-- **42 automated tests** cover login, roles, departments, document access,
-  uploads and deletes. They also check that restricted text is never sent to the AI.
-- **Accuracy test:** 50 out of 50 questions correct, with a typical answer time
+- **53 automated tests** cover login, passwords, roles, departments, document
+  access, uploads and deletes. They also check that restricted text is never sent to the AI.
+- **Accuracy test (version 1):** 50 out of 50 questions correct, with a typical answer time
   of 3.8 seconds. This included 12 questions the app should refuse. It is a small
   test on six short documents, so a larger collection would need a harder one.
 
@@ -93,7 +96,7 @@ This is a portfolio demo. A real organisation would also need:
 
 - Email confirmation, or the organisation's own login
 - An approved list of people who can join
-- Password reset
+- Password reset by email. An admin does it for now
 - A record of who changed people and documents
 - A paid AI plan with suitable privacy terms
 

@@ -101,7 +101,17 @@ input::file-selector-button { margin-right: 0.8rem; padding: 0.3rem 0.8rem; bord
 .topbar nav button { padding: 0.4rem 1.1rem; border-radius: 999px; color: var(--muted); font-weight: 650; }
 .topbar nav button:hover { color: var(--ink); }
 .topbar nav button[aria-current] { background: var(--accent); color: var(--ink); }
-.account { margin-left: auto; overflow: hidden; color: var(--muted); text-overflow: ellipsis; }
+.menu { position: relative; margin-left: auto; min-width: 0; }
+.menu > button { display: flex; align-items: center; gap: 0.6rem; max-width: 100%; padding: 0.35rem 0.8rem 0.35rem 1rem; border-radius: 999px; font-weight: 600; }
+.menu > button:hover, .menu > button[aria-expanded="true"] { background: var(--panel); }
+.menu > button .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu > button svg { flex-shrink: 0; }
+.menu-panel { position: absolute; z-index: 5; top: calc(100% + 0.5rem); right: 0; width: 17rem; padding: 1.1rem; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 12px 32px rgb(51 43 87 / 18%); }
+.menu-panel p { padding: 0 0.8rem; color: var(--muted); font-size: 0.92rem; overflow-wrap: anywhere; }
+.menu-panel p b { display: block; color: var(--ink); font-size: 1.02rem; }
+.menu-panel button { display: block; width: 100%; margin-top: 0.2rem; padding: 0.6rem 0.8rem; border-radius: 10px; font-weight: 600; text-align: left; }
+.menu-panel p + button { margin-top: 0.8rem; }
+.menu-panel button:hover { background: var(--soft); }
 .role { padding: 0.25rem 0.85rem; border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 0.92rem; font-weight: 750; }
 .role::first-letter { text-transform: uppercase; }
 .role { display: inline-block; }
@@ -144,6 +154,16 @@ main { min-height: 0; overflow-y: auto; border-radius: 24px; background: var(--p
 .reader h1 { margin: 1.75rem 0 1rem; }
 .reader p { font-size: 1.08rem; line-height: 1.75; overflow-wrap: anywhere; }
 
+.people .actions { display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin-top: 0.35rem; }
+.warn { color: var(--error); }
+.temporary { margin: 0.75rem 0 1.25rem; padding: 1.1rem 1.25rem; border-radius: 16px; background: var(--accent); }
+.temporary code { padding: 0.15rem 0.5rem; border-radius: 6px; background: var(--panel); font: 600 1.05rem ui-monospace, Consolas, monospace; user-select: all; }
+.temporary .hint { margin: 0.4rem 0 0.9rem; color: var(--ink); }
+.settings { max-width: 34rem; padding: 2rem clamp(1.5rem, 5vw, 4rem) 3rem; }
+.settings h1 { margin: 1.5rem 0 0.4rem; }
+.settings h2 { margin: 2.25rem 0 1rem; font-size: 1.25rem; }
+.settings form { display: grid; gap: 1.1rem; }
+.settings form button { justify-self: start; margin-top: 0; }
 .people { max-width: 58rem; padding: 2.5rem clamp(1rem, 4vw, 3rem); }
 .people > .hint { margin: 0.5rem 0 1.5rem; }
 .people > p[role] { min-height: 1.6rem; margin-top: 0.75rem; }
@@ -173,10 +193,10 @@ legend { margin-bottom: 0.6rem; padding: 0; font-weight: 600; }
   .topbar { flex-wrap: wrap; gap: 0.5rem; min-height: 0; padding: 0.7rem 0.4rem 0; }
   .topbar nav { order: 5; width: 100%; margin: 0; }
   .topbar nav button { flex: 1 1 0; min-width: 0; padding: 0.4rem 0.3rem; font-size: 0.92rem; line-height: 1.25; }
-  .account { display: none; }
   .topbar .brand { font-size: 1rem; }
-  .role { margin-left: auto; }
   .topbar .role { padding: 0.2rem 0.65rem; }
+  .menu > button { padding: 0.25rem 0.3rem; }
+  .menu > button .who { display: none; }
   .quiet { padding: 0.3rem 0.75rem; }
   .shelf { max-height: 27vh; padding: 1rem; border-radius: 20px; }
   .shelf h2 { font-size: 1.15rem; margin-bottom: 0.2rem; }

@@ -114,7 +114,9 @@ def ask(token, question):
 @pytest.mark.parametrize(
     "method, path",
     [("GET", "/auth/me"), ("GET", "/documents"), ("GET", "/documents/1"), ("DELETE", "/documents/1"),
-     ("GET", "/users"), ("PATCH", "/users/1"), ("GET", "/departments"), ("POST", "/documents"), ("POST", "/chat")],
+     ("GET", "/users"), ("PATCH", "/users/1"), ("GET", "/departments"), ("DELETE", "/users/1"),
+     ("POST", "/users/1/reset-password"), ("POST", "/auth/password"),
+     ("POST", "/auth/delete-account"), ("POST", "/documents"), ("POST", "/chat")],
 )
 def test_login_is_required(tokens, method, path):
     assert client.request(method, path).status_code == 401
@@ -361,3 +363,105 @@ def test_changed_access_works_straight_away(tokens, people):
     assert "Lab rules" in titles(token)
     assert change(tokens["admin"], email, "student", "Commerce") == 204
     assert "Lab rules" not in titles(token)
+
+
+# ---- Passwords and deleting accounts ----
+
+
+def log_in(email, password=PASSWORD):
+    return client.post("/auth/login", data={"username": email, "password": password})
+
+
+def new_person(email):
+    assert register(email).status_code == 201
+    return log_in(email).json()["access_token"]
+
+
+def works(token):
+    return client.get("/auth/me", headers=as_user(token)).status_code == 200
+
+
+def test_changing_a_password_needs_the_old_one_and_ends_old_logins(tokens):
+    email, new = "changer@example.com", "a-new-password-456"
+    token = new_person(email)
+
+    def change_it(current):
+        body = {"current_password": current, "new_password": new}
+        return client.post("/auth/password", headers=as_user(token), json=body)
+
+    assert change_it("not-my-password").status_code == 400
+    assert works(token)
+    reply = change_it(PASSWORD)
+    assert reply.status_code == 200
+    assert works(reply.json()["access_token"])
+    assert not works(token)
+    assert log_in(email).status_code == 401
+    assert log_in(email, new).status_code == 200
+
+
+def test_current_password_cannot_be_guessed_without_limit(tokens, monkeypatch):
+    monkeypatch.setattr(auth, "recent_attempts", {})
+    token = new_person("guessed@example.com")
+    body = {"password": "wrong-guess"}
+    codes = [
+        client.post("/auth/delete-account", headers=as_user(token), json=body).status_code
+        for _ in range(6)
+    ]
+    assert codes == [400] * 5 + [429]
+
+
+def test_admin_can_reset_a_forgotten_password(tokens):
+    email = "forgetful@example.com"
+    token = new_person(email)
+    path = f"/users/{user_id(tokens['admin'], email)}/reset-password"
+    for other in (tokens["student"], tokens["staff"], token):
+        assert client.post(path, headers=as_user(other)).status_code == 403
+    for _ in range(6):
+        log_in(email, "wrong")
+    temporary = client.post(path, headers=as_user(tokens["admin"])).json()["temporary_password"]
+    assert len(temporary) >= 12
+    assert not works(token)
+    assert log_in(email).status_code == 401
+    assert log_in(email, temporary).status_code == 200
+
+
+def test_only_admins_can_delete_people(tokens):
+    email = "leaver@example.com"
+    token = new_person(email)
+    path = f"/users/{user_id(tokens['admin'], email)}"
+    for other in (tokens["student"], tokens["staff"], token):
+        assert client.delete(path, headers=as_user(other)).status_code == 403
+    assert client.delete(path, headers=as_user(tokens["admin"])).status_code == 204
+    assert not works(token)
+    assert log_in(email).status_code == 401
+    assert client.delete(path, headers=as_user(tokens["admin"])).status_code == 404
+
+
+def test_people_can_delete_only_their_own_account(tokens):
+    email = "goodbye@example.com"
+    token = new_person(email)
+    path = "/auth/delete-account"
+    assert client.post(path, headers=as_user(token), json={"password": "wrong"}).status_code == 400
+    assert works(token)
+    assert client.post(path, headers=as_user(token), json={"password": PASSWORD}).status_code == 204
+    assert not works(token)
+    assert works(tokens["student"])
+
+
+def test_there_is_always_an_admin_left(tokens):
+    admin = tokens["admin"]
+    path = f"/users/{user_id(admin, 'admin@example.com')}"
+    assert client.delete(path, headers=as_user(admin)).status_code == 400
+    reply = client.post("/auth/delete-account", headers=as_user(admin), json={"password": PASSWORD})
+    assert reply.status_code == 400
+    assert works(admin)
+
+
+def test_documents_stay_when_their_uploader_is_deleted(tokens):
+    email = "helper@example.com"
+    token = new_person(email)
+    assert change(tokens["admin"], email, "admin", None) == 204
+    assert upload(token, "Helper notes", "Some notes.", True) == 201
+    path = f"/users/{user_id(tokens['admin'], email)}"
+    assert client.delete(path, headers=as_user(tokens["admin"])).status_code == 204
+    assert "Helper notes" in titles(tokens["admin"])

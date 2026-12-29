@@ -68,6 +68,18 @@ export const getDepartments = () => request("/departments");
 export const getPeople = () => request("/users");
 export const updatePerson = (id, role, department) =>
   sendJson(`/users/${id}`, { role, department }, "PATCH");
+export async function changePassword(current, next) {
+  const data = await sendJson("/auth/password", {
+    current_password: current,
+    new_password: next,
+  });
+  setToken(data.access_token);
+}
+export const deleteAccount = (password) =>
+  sendJson("/auth/delete-account", { password });
+export const resetPassword = (id) =>
+  request(`/users/${id}/reset-password`, { method: "POST" });
+export const deletePerson = (id) => request(`/users/${id}`, { method: "DELETE" });
 export const getMe = () => request("/auth/me");
 export const getDocuments = () => request("/documents");
 export const getDocument = (id) => request(`/documents/${id}`);

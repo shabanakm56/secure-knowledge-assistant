@@ -17,8 +17,9 @@ email. New accounts are students with no department.
 | Student | I don't know. I couldn't find this in the documents you can access. |
 | Staff | On the last working day of each month. (Source: Salary policy) |
 
-The person's role and department are checked in the database before the AI sees any text. The
-restricted document is never sent to the AI, so a clever question can't reveal it.
+When someone asks a question, the database leaves out restricted text before the
+AI writes an answer, so a clever question can't reveal it. Each document is sent
+to Gemini once, at upload, to make it searchable.
 
 ## Features
 
@@ -52,7 +53,8 @@ restricted document is never sent to the AI, so a clever question can't reveal i
 ## Testing
 
 - **53 automated tests** cover login, passwords, roles, departments, document
-  access, uploads and deletes. They also check that restricted text is never sent to the AI.
+  access, uploads and deletes. They also check that a
+  question never sends restricted text to the AI.
 - **Accuracy test (version 1):** 50 out of 50 questions correct, with a typical answer time
   of 3.8 seconds. This included 12 questions the app should refuse. It is a small
   test on six short documents, so a larger collection would need a harder one.
@@ -100,8 +102,11 @@ This is a portfolio demo. A real organisation would also need:
 - A record of who changed people and documents
 - A paid AI plan with suitable privacy terms
 
-## Future ideas
+## Future expansion
 
-- Edit documents in the app
-- Department coordinators who manage only their own documents
-- Support for scanned PDFs
+1. **Ready for a real organisation:** Google or Microsoft login, password reset by
+   email, an approved user list and an activity record
+2. **More useful every day:** editing documents in the app, Word files and scanned
+   PDFs, follow-up questions and more languages
+3. **Larger organisations:** department coordinators, several organisations with
+   separate data, Teams and Slack, and search built for thousands of documents
